@@ -1,14 +1,16 @@
 import base64
 from email.message import EmailMessage
+from typing import Any, cast
 
 from google.oauth2.credentials import Credentials
-from googleapiclient.discovery import build
+from googleapiclient.discovery import build  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from app.config import settings
 
 SCOPES = ["https://www.googleapis.com/auth/gmail.modify"]
 PROCESSED_LABEL = "ai-processed"
 ESCALATED_LABEL = "needs-human"
+
 
 class Gmail:
     def __init__(self) -> None:
@@ -20,9 +22,13 @@ class Gmail:
             client_secret=settings.google_client_secret,
             scopes=SCOPES,
         )
-        self.service = build("gmail", "v1", credentials=creds, cache_discovery=False)
-        self.users = self.service.users()
-        self.address = self.users.getProfile(userId="me").execute()["emailAddress"]
+        self.service: Any = cast(Any, build)(
+            "gmail", "v1", credentials=creds, cache_discovery=False
+        )
+        self.users: Any = self.service.users()
+        self.address: str = cast(
+            str, self.users.getProfile(userId="me").execute()["emailAddress"]
+        )
         self.label_ids = self._ensure_labels()
 
     def _ensure_labels(self) -> dict[str, str]:
@@ -50,14 +56,14 @@ class Gmail:
         )
         return [message["id"] for message in response.get("messages", [])]
 
-    def get_message(self, message_id: str) -> dict:
+    def get_message(self, message_id: str) -> dict[str, Any]:
         return (
             self.users.messages()
             .get(userId="me", id=message_id, format="full")
             .execute()
         )
 
-    def get_thread(self, thread_id: str) -> dict:
+    def get_thread(self, thread_id: str) -> dict[str, Any]:
         return (
             self.users.threads().get(userId="me", id=thread_id, format="full").execute()
         )
@@ -67,11 +73,11 @@ class Gmail:
             userId="me", id=message_id, body={"addLabelIds": [self.label_ids[name]]}
         ).execute()
 
-    def is_escalated(self, thread: dict) -> bool:
+    def is_escalated(self, thread: dict[str, Any]) -> bool:
         label_id = self.label_ids[ESCALATED_LABEL]
         return any(label_id in m.get("labelIds", []) for m in thread["messages"])
 
-    def send_reply(self, message: dict, body: str) -> dict:
+    def send_reply(self, message: dict[str, Any], body: str) -> dict[str, Any]:
         headers = get_headers(message)
         subject = headers.get("subject", "")
         reply = EmailMessage()
@@ -92,14 +98,14 @@ class Gmail:
         )
 
 
-def get_headers(message: dict) -> dict[str, str]:
+def get_headers(message: dict[str, Any]) -> dict[str, str]:
     return {
         h["name"].lower(): h["value"] for h in message["payload"].get("headers", [])
     }
 
 
-def get_body(message: dict) -> str:
-    def find_text(part: dict) -> str:
+def get_body(message: dict[str, Any]) -> str:
+    def find_text(part: dict[str, Any]) -> str:
         data = part.get("body", {}).get("data")
         if part.get("mimeType") == "text/plain" and data:
             return base64.urlsafe_b64decode(data).decode("utf-8", errors="replace")
@@ -111,8 +117,8 @@ def get_body(message: dict) -> str:
     return find_text(message["payload"]) or message.get("snippet", "")
 
 
-def has_attachments(message: dict) -> bool:
-    def walk(part: dict) -> bool:
+def has_attachments(message: dict[str, Any]) -> bool:
+    def walk(part: dict[str, Any]) -> bool:
         return bool(part.get("filename")) or any(walk(p) for p in part.get("parts", []))
 
     return walk(message["payload"])
@@ -120,7 +126,7 @@ def has_attachments(message: dict) -> bool:
 
 def strip_quoted(text: str) -> str:
     """Drop the quoted earlier messages that mail clients add below a reply."""
-    lines = []
+    lines: list[str] = []
     for line in text.splitlines():
         if line.startswith("On ") and line.rstrip().endswith("wrote:"):
             break
@@ -129,7 +135,7 @@ def strip_quoted(text: str) -> str:
     return "\n".join(lines).strip()
 
 
-def format_thread(thread: dict, own_address: str) -> str:
+def format_thread(thread: dict[str, Any], own_address: str) -> str:
     """Render a Gmail thread as plain text, oldest message first."""
     first = get_headers(thread["messages"][0])
     parts = [f"Subject: {first.get('subject', '')}"]

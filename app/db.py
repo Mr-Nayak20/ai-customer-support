@@ -1,3 +1,5 @@
+from typing import Any
+
 import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
@@ -5,11 +7,13 @@ from psycopg.types.json import Jsonb
 from app.config import settings
 
 
-def connect() -> psycopg.Connection:
-    return psycopg.connect(settings.database_url, autocommit=True, row_factory=dict_row)
+def connect() -> psycopg.Connection[dict[str, Any]]:
+    return psycopg.Connection[dict[str, Any]].connect(
+        settings.database_url, autocommit=True, row_factory=dict_row
+    )
 
 
-def start_event(gmail_message_id: str) -> dict | None:
+def start_event(gmail_message_id: str) -> dict[str, Any] | None:
     """Claim a message. Returns None when it is already handled or in progress."""
     with connect() as conn:
         return conn.execute(
@@ -24,7 +28,7 @@ def start_event(gmail_message_id: str) -> dict | None:
         ).fetchone()
 
 
-def finish_event(event_id: int, status: str, result: dict) -> None:
+def finish_event(event_id: int, status: str, result: dict[str, str]) -> None:
     with connect() as conn:
         conn.execute(
             "update events set status = %s, result = %s, processed_at = now() where id = %s",
@@ -51,6 +55,8 @@ def upsert_ticket(gmail_thread_id: str, customer_email: str, subject: str) -> in
             """,
             (gmail_thread_id, customer_email, subject),
         ).fetchone()
+        if row is None:
+            raise RuntimeError("Ticket upsert did not return an ID")
         return row["id"]
 
 
@@ -84,3 +90,19 @@ def save_message(
             """,
             (ticket_id, gmail_message_id, direction, from_address, body),
         )
+
+
+def list_sections() -> list[str]:
+    with connect() as conn:
+        rows = conn.execute(
+            "select distinct section from knowledge_base order by section"
+        ).fetchall()
+        return [row["section"] for row in rows]
+
+
+def get_section(section: str) -> list[dict[str, Any]]:
+    with connect() as conn:
+        return conn.execute(
+            "select title, content from knowledge_base where section = %s order by id",
+            (section,),
+        ).fetchall()

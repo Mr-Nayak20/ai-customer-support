@@ -32,7 +32,7 @@ def handle_message(gmail: Gmail, message_id: str) -> None:
         raise
 
 
-def process(gmail: Gmail, message_id: str) -> tuple[str, dict]:
+def process(gmail: Gmail, message_id: str) -> tuple[str, dict[str, str]]:
     message = gmail.get_message(message_id)
     headers = get_headers(message)
 

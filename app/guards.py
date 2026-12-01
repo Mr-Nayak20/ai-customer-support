@@ -1,7 +1,10 @@
 from email.utils import parseaddr
+from typing import Any
 
 
-def skip_reason(message: dict, headers: dict[str, str], own_address: str) -> str | None:
+def skip_reason(
+    message: dict[str, Any], headers: dict[str, str], own_address: str
+) -> str | None:
     """Return why the bot must not answer this message, or None when it may."""
     if "SENT" in message.get("labelIds", []):
         return "sent by us"
